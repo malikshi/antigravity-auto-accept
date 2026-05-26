@@ -286,6 +286,27 @@ function createPopup(pos){
         saveState();
         updateUI();
     };
+
+    // Bind bar toggle events immediately on creation
+    if(st.bar){
+        var lastToggle = 0;
+        var togglePopup = function(e){
+            e.stopPropagation();
+            e.preventDefault();
+            var now = Date.now();
+            if(now - lastToggle < 200) return;
+            lastToggle = now;
+            if(st.popup){
+                var isHidden = st.popup.style.display === 'none' || !st.popup.style.display;
+                st.popup.style.display = isHidden ? 'block' : 'none';
+                if(isHidden) {
+                    updateUI();
+                }
+            }
+        };
+        st.bar.addEventListener('click', togglePopup, true);
+        st.bar.addEventListener('mousedown', togglePopup, true);
+    }
 }
 
 function createIDEFloating(){
@@ -345,25 +366,6 @@ function createUI(){
     if(isIDE){
         tryCreateIDE();
     }else{if(document.querySelector('[data-testid]')||document.querySelector('.bg-background')||href.indexOf('localhost')>=0){createChat();}}
-    if(st.bar){
-        var lastToggle = 0;
-        var togglePopup = function(e){
-            e.stopPropagation();
-            e.preventDefault();
-            var now = Date.now();
-            if(now - lastToggle < 200) return;
-            lastToggle = now;
-            if(st.popup){
-                var isHidden = st.popup.style.display === 'none' || !st.popup.style.display;
-                st.popup.style.display = isHidden ? 'block' : 'none';
-                if(isHidden) {
-                    updateUI();
-                }
-            }
-        };
-        st.bar.addEventListener('click', togglePopup, true);
-        st.bar.addEventListener('mousedown', togglePopup, true);
-    }
     document.removeEventListener('click', onDocClick);
     document.addEventListener('click', onDocClick);}
 
