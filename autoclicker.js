@@ -1,4 +1,4 @@
-// autoclicker.js v28 — Clean AutoClicker for Chat 2.0 + IDE / AutoClicker Bersih untuk Chat 2.0 + IDE
+// autoclicker.js v30 — Clean AutoClicker for Chat 2.0 + IDE / AutoClicker Bersih untuk Chat 2.0 + IDE
 // IDE: statusbar button .part.statusbar / tombol statusbar .part.statusbar
 // Chat 2.0: floating button / tombol melayang (biru, bulat)
 (function(){
@@ -22,7 +22,7 @@ var L = {
         statusActive: 'Aktif',
         statusOff: 'Nonaktif',
         statusPause: 'Jeda ',
-        started: '[AC] v28 dimulai (tanpa terjemahan)'
+        started: '[AC] v30 dimulai (tanpa terjemahan)'
     },
     en: {
         on: 'Auto-Click',
@@ -36,7 +36,7 @@ var L = {
         statusActive: 'Active',
         statusOff: 'Off',
         statusPause: 'Pause ',
-        started: '[AC] v28 started (without translation)'
+        started: '[AC] v30 started (without translation)'
     }
 };
 
@@ -78,8 +78,67 @@ document.addEventListener('mousedown',userActive,true);
 document.addEventListener('wheel',userActive,true);
 function isPaused(){return Date.now()-st.lastActivity<st.pauseSec*1000;}
 
-// === BUTTON SEARCH & CLICK / ПОИСК И КЛИК КНОПОК ===
+// === BUTTON SEARCH & CLICK / PENCARIAN & KLIK TOMBOL ===
 function matchesAny(t,p){t=(t||'').trim().toLowerCase();if(!t)return false;for(var i=0;i<p.length;i++)if(t===p[i]||t.indexOf(p[i])>=0)return true;return false;}
+// Sidebar/nav exclusion — prevent clicking buttons in sidebar, chat list, tree views, etc.
+// Pengecualian sidebar/navigasi — mencegah klik tombol di sidebar, daftar chat, tampilan pohon, dll.
+function isInSidebar(el) {
+    var cur = el;
+    while (cur) {
+        if (cur.id) {
+            var id = cur.id.toLowerCase();
+            if (id.indexOf('sidebar') >= 0 || id.indexOf('side-bar') >= 0 ||
+                id.indexOf('activitybar') >= 0 || id.indexOf('explorer') >= 0 ||
+                id.indexOf('panel-left') >= 0 || id === 'workbench.parts.sidebar' ||
+                id === 'workbench.parts.activitybar' || id === 'workbench.parts.auxiliarybar') {
+                return true;
+            }
+        }
+        var cls = (cur.className && typeof cur.className === 'string') ? cur.className.toLowerCase() : '';
+        // IDE sidebar selectors
+        if (cls.indexOf('sidebar') >= 0 || cls.indexOf('side-bar') >= 0 ||
+            cls.indexOf('activitybar') >= 0 || cls.indexOf('explorer-') >= 0 ||
+            cls.indexOf('tree-explorer') >= 0 || cls.indexOf('auxiliarybar') >= 0) {
+            return true;
+        }
+        // Tree/list views (file tree, chat history list, etc.)
+        if (cls.indexOf('monaco-list') >= 0 || cls.indexOf('monaco-tree') >= 0 ||
+            cls.indexOf('pane-body') >= 0 || cls.indexOf('tree-view') >= 0) {
+            return true;
+        }
+        // Chat 2.0 (web) sidebar — conversation list / project list
+        if (cls.indexOf('conversation-list') >= 0 || cls.indexOf('chat-list') >= 0 ||
+            cls.indexOf('project-list') >= 0 || cls.indexOf('nav-panel') >= 0 ||
+            cls.indexOf('sidebar-content') >= 0) {
+            return true;
+        }
+        // Generic nav elements
+        var tag = (cur.tagName || '').toLowerCase();
+        if (tag === 'nav') return true;
+        var role = (cur.getAttribute && cur.getAttribute('role') || '').toLowerCase();
+        if (role === 'navigation' || role === 'tree' || role === 'treeitem' || role === 'tablist') {
+            // Only block if it looks like a sidebar navigation, not an inline dialog tablist
+            if (role === 'tablist') {
+                // Allow tablists inside dialogs/modals
+                var inDialog = false;
+                var tmp = cur.parentElement;
+                while (tmp) {
+                    var tmpRole = (tmp.getAttribute && tmp.getAttribute('role') || '').toLowerCase();
+                    var tmpCls = (tmp.className && typeof tmp.className === 'string') ? tmp.className.toLowerCase() : '';
+                    if (tmpRole === 'dialog' || tmpRole === 'alertdialog' || tmpCls.indexOf('dialog') >= 0 || tmpCls.indexOf('modal') >= 0) {
+                        inDialog = true;
+                        break;
+                    }
+                    tmp = tmp.parentElement;
+                }
+                if (inDialog) { cur = cur.parentElement; continue; }
+            }
+            return true;
+        }
+        cur = cur.parentElement;
+    }
+    return false;
+}
 function isBtnDisabled(b) {
     if (b.disabled) return true;
     if (b.getAttribute('aria-disabled') === 'true') return true;
@@ -115,6 +174,7 @@ function findBtns(p){
     document.querySelectorAll('button,[role="button"]').forEach(function(b){
         if(b.offsetWidth>0&&b.offsetHeight>0&&!isBtnDisabled(b)&&matchesAny(b.textContent,p)) {
             if(p===SUBMIT&&isChatSendButton(b)) return;
+            if(isInSidebar(b)) return; // Skip sidebar/nav buttons to prevent chat switching
             f.push(b);
         }
     });
@@ -228,12 +288,24 @@ function createPopup(pos){
     };
 }
 
+function createIDEFloating(){
+    var old=document.getElementById('ac-bar');if(old)old.remove();
+    var bar=makeEl('div','position:fixed;bottom:8px;right:12px;height:28px;display:flex;align-items:center;gap:6px;padding:0 12px;background:rgba(0,122,204,0.92);color:#fff;font:12px -apple-system,BlinkMacSystemFont,sans-serif;cursor:pointer;z-index:999999;user-select:none;border-radius:14px;box-shadow:0 2px 12px rgba(0,0,0,0.4);');
+    bar.id='ac-bar';
+    var led=makeEl('span','width:7px;height:7px;border-radius:50%;background:#4ade80;box-shadow:0 0 6px #4ade80;');
+    led.id='ac-led';bar.appendChild(led);
+    var txt=makeEl('span','font-weight:600;','AC');txt.className='ac-bar-text';bar.appendChild(txt);
+    var cnt=makeEl('span','font-weight:bold;','0');cnt.id='ac-cnt';bar.appendChild(cnt);
+    bar.appendChild(makeEl('span','font-size:9px;opacity:0.6;','\u25B2'));
+    document.body.appendChild(bar);st.bar=bar;createPopup('bottom:42px;right:12px;');}
+
 function tryCreateIDE(){
     var sb=document.querySelector('.part.statusbar')||document.querySelector('[id="workbench.parts.statusbar"]');
     if(!sb){
         st.initRetries++;
-        if(st.initRetries<40)setTimeout(tryCreateIDE,1000);
-        return false;
+        if(st.initRetries<50){setTimeout(tryCreateIDE,1000);return false;}
+        // Fallback: no statusbar found (e.g. jetski agent page), use floating UI
+        createIDEFloating();return true;
     }
     var container=sb.querySelector('.right-items')||sb.querySelector('.items-container')||sb;
     if(!container){setTimeout(tryCreateIDE,1000);return false;}
@@ -268,13 +340,32 @@ function onDocClick(e) {
 
 function createUI(){
     ['ac-bar','ac-popup'].forEach(function(id){var o=document.getElementById(id);if(o)o.remove();});
-    var isMainWindow=!!document.querySelector('.monaco-workbench');
-    var isIDE=isMainWindow||window.location.href.indexOf('workbench.html')>=0||window.location.protocol==='vscode-file:';
-    if(isIDE){if(isMainWindow) tryCreateIDE();
-    }else{if(document.querySelector('[data-testid]')||document.querySelector('.bg-background')||window.location.href.indexOf('localhost')>=0){createChat();}}
-    if(st.bar){st.bar.onclick=function(e){e.stopPropagation();if(st.popup)st.popup.style.display=st.popup.style.display==='none'?'block':'none';};}
-    document.removeEventListener('click',onDocClick);
-    document.addEventListener('click',onDocClick);}
+    var href=window.location.href||'';
+    var isIDE=!!document.querySelector('.monaco-workbench')||href.indexOf('workbench')>=0||window.location.protocol==='vscode-file:'||window.location.protocol==='vscode-webview:';
+    if(isIDE){
+        tryCreateIDE();
+    }else{if(document.querySelector('[data-testid]')||document.querySelector('.bg-background')||href.indexOf('localhost')>=0){createChat();}}
+    if(st.bar){
+        var lastToggle = 0;
+        var togglePopup = function(e){
+            e.stopPropagation();
+            e.preventDefault();
+            var now = Date.now();
+            if(now - lastToggle < 200) return;
+            lastToggle = now;
+            if(st.popup){
+                var isHidden = st.popup.style.display === 'none' || !st.popup.style.display;
+                st.popup.style.display = isHidden ? 'block' : 'none';
+                if(isHidden) {
+                    updateUI();
+                }
+            }
+        };
+        st.bar.addEventListener('click', togglePopup, true);
+        st.bar.addEventListener('mousedown', togglePopup, true);
+    }
+    document.removeEventListener('click', onDocClick);
+    document.addEventListener('click', onDocClick);}
 
 function updateUI(){
     loadState();if(!st.bar)return;
@@ -285,7 +376,8 @@ function updateUI(){
     
     var barText=st.bar.querySelector('.ac-bar-text');
     if(barText) {
-        barText.textContent = st.lang === 'id' ? (st.bar.id === 'ac-bar' && st.bar.className !== 'statusbar-item right' ? 'AutoKlik' : 'AC') : (st.bar.id === 'ac-bar' && st.bar.className !== 'statusbar-item right' ? 'AutoClick' : 'AC');
+        var isStatusbarStyle = st.bar.className && st.bar.className.indexOf('statusbar-item') >= 0;
+        barText.textContent = st.lang === 'id' ? (isStatusbarStyle ? 'AC' : 'AutoKlik') : (isStatusbarStyle ? 'AC' : 'AutoClick');
     }
     
     if(!st.popup)return;
